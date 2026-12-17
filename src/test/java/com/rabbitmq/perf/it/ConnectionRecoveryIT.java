@@ -35,6 +35,7 @@ import com.rabbitmq.perf.MulticastSet;
 import com.rabbitmq.perf.PerformanceMetricsAdapter;
 import com.rabbitmq.perf.metrics.PerformanceMetrics;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -480,6 +482,50 @@ public class ConnectionRecoveryIT {
         ch.queueDelete(queue);
       }
     }
+  }
+
+  @Test
+  void consumersShouldRecoverBindingsWhenConfigurationConnectionHasAlreadyRecovered(TestInfo info)
+      throws Exception {
+    queueSequence().accept(params, info);
+    int producerConsumerCount = params.getProducerCount();
+    MulticastSet set =
+        new MulticastSet(performanceMetrics, cf, params, "", URIS, latchCompletionHandler(1, info));
+    run(set);
+    waitAtMost(10, () -> msgConsumed.get() >= 3 * producerConsumerCount * RATE);
+    Predicate<String> configurationConnection = cp -> cp.contains("perf-test-configuration-");
+    List<Host.ConnectionInfo> configurationConnections =
+        Host.listConnections(configurationConnection);
+    List<Host.ConnectionInfo> agentConnections =
+        Host.listConnections(configurationConnection.negate());
+    assertThat(configurationConnections).hasSize(1);
+    assertThat(agentConnections).hasSize(producerConsumerCount * 2);
+
+    Host.closeAllConnections(configurationConnections);
+    waitAtMost(
+        10,
+        () -> {
+          try {
+            return Host.listConnections(configurationConnection).size() == 1;
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        });
+    // leaving some time to the configuration connection to complete its topology recovery
+    Thread.sleep(1000);
+
+    // the auto-delete queues go away with their consumers, and their bindings with them,
+    // so the consumer connections must re-create the bindings on recovery
+    long messageCountBeforeClosing = msgConsumed.get();
+    Host.closeAllConnections(agentConnections);
+    long expectedMessageCount = messageCountBeforeClosing + 3 * producerConsumerCount * RATE;
+    waitAtMost(
+        20,
+        () -> msgConsumed.get() >= expectedMessageCount,
+        () ->
+            String.format(
+                "Expecting at least %d messages, got %d", expectedMessageCount, msgConsumed.get()));
+    assertThat(testIsDone.get()).isFalse();
   }
 
   void closeAllConnections() throws IOException {

@@ -144,32 +144,48 @@ public class TopologyRecording {
   public TopologyRecording subRecording(Collection<String> queues) {
     TopologyRecording clientTopologyRecording = this.child();
     for (String queue : queues) {
-      RecordedQueue recordedQueue = lookupQueueInHierarchy(queue);
-      if (recordedQueue == null) {
+      // the queue and its bindings are recorded in the same (child) recording
+      TopologyRecording queueOwner = lookupQueueOwnerInHierarchy(queue);
+      if (queueOwner == null) {
         throw new IllegalArgumentException(
             "Not able to sub-record queue " + queue + ", it is not in the parent recording");
       }
-      clientTopologyRecording.queues.putIfAbsent(queue, recordedQueue);
-      for (TopologyRecording.RecordedBinding binding : this.getBindingsFor(queue)) {
+      clientTopologyRecording.queues.putIfAbsent(queue, queueOwner.queues.get(queue));
+      for (TopologyRecording.RecordedBinding binding : queueOwner.getBindingsFor(queue)) {
         clientTopologyRecording.bindings.add(binding);
-        clientTopologyRecording.exchanges.put(
-            binding.getExchange(), exchanges.get(binding.getExchange()));
+        RecordedExchange exchange = lookupExchangeInHierarchy(binding.getExchange());
+        if (exchange != null) {
+          clientTopologyRecording.exchanges.putIfAbsent(binding.getExchange(), exchange);
+        }
       }
     }
     return clientTopologyRecording;
   }
 
-  private RecordedQueue lookupQueueInHierarchy(String queue) {
-    RecordedQueue recordedQueue = this.queues.get(queue);
-    if (recordedQueue == null) {
+  private TopologyRecording lookupQueueOwnerInHierarchy(String queue) {
+    if (this.queues.containsKey(queue)) {
+      return this;
+    }
+    for (TopologyRecording child : this.children) {
+      TopologyRecording owner = child.lookupQueueOwnerInHierarchy(queue);
+      if (owner != null) {
+        return owner;
+      }
+    }
+    return null;
+  }
+
+  private RecordedExchange lookupExchangeInHierarchy(String exchange) {
+    RecordedExchange recordedExchange = this.exchanges.get(exchange);
+    if (recordedExchange == null) {
       for (TopologyRecording child : this.children) {
-        recordedQueue = child.lookupQueueInHierarchy(queue);
-        if (recordedQueue != null) {
+        recordedExchange = child.lookupExchangeInHierarchy(exchange);
+        if (recordedExchange != null) {
           break;
         }
       }
     }
-    return recordedQueue;
+    return recordedExchange;
   }
 
   public void recover(Connection connection) {
