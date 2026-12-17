@@ -22,6 +22,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class Host {
@@ -140,6 +141,23 @@ public class Host {
         result.add(new ConnectionInfo(columns[0]));
       } catch (NumberFormatException e) {
         // OK
+      }
+    }
+    return result;
+  }
+
+  public static List<ConnectionInfo> listConnections(Predicate<String> clientPropertiesFilter)
+      throws IOException {
+    String output =
+        capture(rabbitmqctl("list_connections -q pid client_properties").getInputStream());
+    List<ConnectionInfo> result = new ArrayList<>();
+    for (String line : output.split("\n")) {
+      String[] columns = line.split("\t", 2);
+      // skipping the header line, if any
+      if (columns.length == 2
+          && columns[0].startsWith("<")
+          && clientPropertiesFilter.test(columns[1])) {
+        result.add(new ConnectionInfo(columns[0]));
       }
     }
     return result;
