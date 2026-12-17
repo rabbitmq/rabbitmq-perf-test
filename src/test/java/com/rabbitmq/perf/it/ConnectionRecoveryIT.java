@@ -42,6 +42,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -488,16 +489,21 @@ public class ConnectionRecoveryIT {
   void consumersShouldRecoverBindingsWhenConfigurationConnectionHasAlreadyRecovered(TestInfo info)
       throws Exception {
     queueSequence().accept(params, info);
+    // connections of previous tests may still be around
+    String testId = UUID.randomUUID().toString();
+    cf.getClientProperties().put("perf-test-it-id", testId);
     int producerConsumerCount = params.getProducerCount();
     MulticastSet set =
         new MulticastSet(performanceMetrics, cf, params, "", URIS, latchCompletionHandler(1, info));
     run(set);
     waitAtMost(10, () -> msgConsumed.get() >= 3 * producerConsumerCount * RATE);
-    Predicate<String> configurationConnection = cp -> cp.contains("perf-test-configuration-");
+    Predicate<String> testConnection = cp -> cp.contains(testId);
+    Predicate<String> configurationConnection =
+        testConnection.and(cp -> cp.contains("perf-test-configuration-"));
     List<Host.ConnectionInfo> configurationConnections =
         Host.listConnections(configurationConnection);
     List<Host.ConnectionInfo> agentConnections =
-        Host.listConnections(configurationConnection.negate());
+        Host.listConnections(testConnection.and(configurationConnection.negate()));
     assertThat(configurationConnections).hasSize(1);
     assertThat(agentConnections).hasSize(producerConsumerCount * 2);
 
