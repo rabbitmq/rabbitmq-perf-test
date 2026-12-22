@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+set -e
+
 POM_VERSION=$(cat pom.xml | grep -oPm1 '(?<=<version>)[^<]+')
 # shellcheck disable=SC2102
 if [[ $POM_VERSION == *[SNAPSHOT]* ]]
@@ -8,12 +10,14 @@ then
   RELEASE_VERSION="$(cat pom.xml | grep -oPm1 '(?<=<version>)[^<]+')-$CURRENT_DATE"
   FINAL_NAME="rabbitmq-perf-test-$RELEASE_VERSION"
   SNAPSHOT="true"
+  GPG_SKIP="true"
 else
   source ./release-versions.txt
   FINAL_NAME="rabbitmq-perf-test-$RELEASE_VERSION"
+  GPG_SKIP="false"
 fi
 
-./mvnw package assembly:single checksum:files gpg:sign -P assemblies -DfinalName=$FINAL_NAME -DskipTests --no-transfer-progress
+./mvnw package assembly:single checksum:files gpg:sign -P assemblies -DfinalName=$FINAL_NAME -Dgpg.skip=$GPG_SKIP -DskipTests --no-transfer-progress
 
 mkdir packages
 mkdir packages-latest
@@ -22,7 +26,7 @@ cp target/$FINAL_NAME-*.* packages
 cp target/$FINAL_NAME-*.* packages-latest
 
 UBER_JAR_FINAL_NAME="perf-test-$RELEASE_VERSION"
-./mvnw clean package -Dmaven.test.skip -P uber-jar -DuberJarFinalName=$UBER_JAR_FINAL_NAME --no-transfer-progress
+./mvnw clean package -Dmaven.test.skip -P uber-jar -DuberJarFinalName=$UBER_JAR_FINAL_NAME -Dgpg.skip=$GPG_SKIP --no-transfer-progress
 
 rm -f target/*.original
 
@@ -44,5 +48,4 @@ else
   echo "release_name=$RELEASE_VERSION" >> $GITHUB_ENV
   echo "release_version=$RELEASE_VERSION" >> $GITHUB_ENV
   echo "tag_name=v$RELEASE_VERSION" >> $GITHUB_ENV
-  echo "release_branch=$RELEASE_BRANCH" >> $GITHUB_ENV
 fi
