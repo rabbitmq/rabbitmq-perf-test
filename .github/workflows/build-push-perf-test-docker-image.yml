@@ -21,12 +21,32 @@ jobs:
     environment: docker-hub
     permissions:
       contents: read
+      id-token: write # Sigstore certificate for the attestation
+      attestations: write # build provenance of the image
 
     steps:
       - name: Check out the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # the default location in the Dockerfile
+      - name: Download PerfTest
+        run: |
+          mkdir target
+          curl --fail --silent --show-error --location --output target/perf-test.jar "$ARCHIVE_URL"
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+      # development binaries are not attested
+      - name: Check build provenance of PerfTest
+        if: ${{ !startsWith(inputs.archive_url, 'https://github.com/rabbitmq/rabbitmq-java-tools-binaries-dev/') }}
+        run: |
+          # the tag of the release is in the URL: .../releases/download/<tag>/<file>
+          TAG=$(basename "$(dirname "$ARCHIVE_URL")")
+          gh attestation verify target/perf-test.jar --repo "$GITHUB_REPOSITORY" --source-ref "refs/tags/$TAG" \
+            --signer-workflow rabbitmq/java-release/.github/workflows/github-release.yml --deny-self-hosted-runners
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          GH_TOKEN: ${{ github.token }}
       - name: Set up QEMU
         id: qemu
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -51,11 +71,19 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
       - name: Push to Docker Hub
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          build-args: |
-            perf_test_binary=${{ inputs.archive_url }}
+          context: .
           push: true
           file: Dockerfile
           platforms: linux/amd64,linux/arm64
           tags: ${{ inputs.tags }}
+      - name: Attest build provenance
+        if: ${{ !startsWith(inputs.archive_url, 'https://github.com/rabbitmq/rabbitmq-java-tools-binaries-dev/') }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: docker.io/pivotalrabbitmq/perf-test
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false # needs another permission
