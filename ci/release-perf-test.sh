@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+set -e
+
 source ./release-versions.txt
 git checkout $RELEASE_BRANCH
 

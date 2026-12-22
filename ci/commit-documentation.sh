@@ -25,10 +25,8 @@ cp target/generated-docs/index.html .
 if [ -z "$(git status --porcelain)" ];
 then
   echo "Nothing to commit"
-  git checkout main
 else
   git add .
   git commit -m "$MESSAGE"
   git push origin $PAGES_BRANCH
-  git checkout main
 fi
