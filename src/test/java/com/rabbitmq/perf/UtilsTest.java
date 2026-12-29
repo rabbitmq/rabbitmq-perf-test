@@ -19,7 +19,11 @@ import static com.rabbitmq.perf.Utils.getRecoveryDelayHandler;
 import static java.util.stream.IntStream.range;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.RecoveryDelayHandler;
 import com.rabbitmq.client.impl.OAuth2ClientCredentialsGrantCredentialsProvider;
 import com.rabbitmq.perf.Utils.GsonOAuth2ClientCredentialsGrantCredentialsProvider;
@@ -30,6 +34,22 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class UtilsTest {
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "amq.direct", "amq.topic"})
+  void exchangeDeclareSkipsPredeclaredExchanges(String exchange) throws Exception {
+    Channel channel = mock(Channel.class);
+    Utils.exchangeDeclare(channel, exchange, "direct");
+    verifyNoInteractions(channel);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"direct", "amq", "amq-orders"})
+  void exchangeDeclareDeclaresOtherExchanges(String exchange) throws Exception {
+    Channel channel = mock(Channel.class);
+    Utils.exchangeDeclare(channel, exchange, "direct");
+    verify(channel).exchangeDeclare(exchange, "direct", true);
+  }
 
   @ValueSource(
       strings = {
