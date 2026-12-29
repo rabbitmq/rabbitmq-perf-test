@@ -181,6 +181,18 @@ public class TopologyTest {
     verify(ch, times(1)).queueBind(anyString(), eq("direct"), anyString());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"", "amq.direct"})
+  void publisherOnlyDoesNotDeclareBuiltInExchange(String exchange) throws Exception {
+    params.setExchangeName(exchange);
+    params.setProducerCount(1);
+    params.setConsumerCount(0);
+
+    getMulticastSet().run();
+
+    verify(ch, never()).exchangeDeclare(eq(exchange), anyString(), anyBoolean());
+  }
+
   @Test
   public void consumerArguments() throws Exception {
     when(ch.queueDeclare(eq(""), anyBoolean(), anyBoolean(), anyBoolean(), isNull()))
