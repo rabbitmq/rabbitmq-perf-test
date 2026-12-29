@@ -44,13 +44,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.openMocks;
 
+import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Address;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import com.rabbitmq.client.ShutdownSignalException;
 import com.rabbitmq.client.impl.AMQImpl;
 import com.rabbitmq.perf.TestUtils.DisabledOnJavaSemeru;
 import com.rabbitmq.perf.metrics.PerformanceMetrics;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -359,6 +362,46 @@ public class TopologyTest {
     verify(ch, never()) // shouldn't be called, pre-declared is true
         .queueDeclare(eq(queue), anyBoolean(), anyBoolean(), anyBoolean(), isNull());
     verify(ch, times(10)).queueBind(eq(queue), eq("direct"), anyString());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 0", "0, 1", "1, 1"})
+  void predeclaredExchangeIsNeverCreated(int producers, int consumers) throws Exception {
+    String exchange = "missing-exchange";
+    params.setExchangeName(exchange);
+    params.setProducerCount(producers);
+    params.setConsumerCount(consumers);
+    params.setPredeclared(true);
+    if (consumers > 0) {
+      params.setQueueNames(singletonList("existing-queue"));
+      params.setSkipBindingQueues(true);
+    }
+    // Simulate a broker where the requested exchange has not been provisioned.
+    when(ch.exchangeDeclarePassive(exchange))
+        .thenThrow(
+            new IOException(
+                new ShutdownSignalException(
+                    false, false, new AMQImpl.Channel.Close(AMQP.NOT_FOUND, "", 0, 0), null)));
+
+    getMulticastSet().run();
+
+    verify(ch, never()).exchangeDeclare(eq(exchange), anyString(), anyBoolean());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 0", "0, 1", "1, 1"})
+  void nonPredeclaredExchangeIsCreated(int producers, int consumers) throws Exception {
+    String exchange = "new-exchange";
+    params.setExchangeName(exchange);
+    params.setProducerCount(producers);
+    params.setConsumerCount(consumers);
+    if (consumers > 0) {
+      when(ch.queueDeclare(eq(""), anyBoolean(), anyBoolean(), anyBoolean(), isNull()))
+          .thenReturn(new AMQImpl.Queue.DeclareOk("generated-queue", 0, 0));
+    }
+    getMulticastSet().run();
+
+    verify(ch, times(producers + consumers)).exchangeDeclare(exchange, "direct", true);
   }
 
   // --producers 1 --consumers 0 --predeclared --routing-key rk --queue q --use-millis
