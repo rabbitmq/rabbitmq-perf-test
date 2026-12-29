@@ -9,6 +9,9 @@ To configure `PerfTest` to use an existing topology, use the `--predeclared` fla
 in combination with either `--exchange` (with publishers) or `--queue` (`-queue-pattern`)
 in the case of consumers.
 
+With `--predeclared`, `PerfTest` does not declare the exchange, so it must already exist.
+Queues are still declared if they do not exist, and bound unless `--skip-binding-queues` is used.
+
 If the topology uses https://rabbitmq.com/docs/quorum-queues[quorum queues], passing
 `--quorum-queues` may be necessary, and would also help clarify the intent to a human
 reader or an AI agent.

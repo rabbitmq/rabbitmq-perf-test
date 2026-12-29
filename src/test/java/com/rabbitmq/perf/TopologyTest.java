@@ -44,13 +44,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.openMocks;
 
+import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Address;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import com.rabbitmq.client.ShutdownSignalException;
 import com.rabbitmq.client.impl.AMQImpl;
 import com.rabbitmq.perf.TestUtils.DisabledOnJavaSemeru;
 import com.rabbitmq.perf.metrics.PerformanceMetrics;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -359,6 +362,24 @@ public class TopologyTest {
     verify(ch, never()) // shouldn't be called, pre-declared is true
         .queueDeclare(eq(queue), anyBoolean(), anyBoolean(), anyBoolean(), isNull());
     verify(ch, times(10)).queueBind(eq(queue), eq("direct"), anyString());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 0", "0, 1"})
+  void predeclaredDoesNotDeclareExchange(int producers, int consumers) throws Exception {
+    params.setProducerCount(producers);
+    params.setConsumerCount(consumers);
+    params.setQueueNames(singletonList("orders"));
+    params.setPredeclared(true);
+    when(ch.exchangeDeclarePassive(anyString()))
+        .thenThrow(
+            new IOException(
+                new ShutdownSignalException(
+                    false, false, new AMQImpl.Channel.Close(AMQP.NOT_FOUND, "", 0, 0), null)));
+
+    getMulticastSet().run();
+
+    verify(ch, never()).exchangeDeclare(anyString(), anyString(), anyBoolean());
   }
 
   // --producers 1 --consumers 0 --predeclared --routing-key rk --queue q --use-millis

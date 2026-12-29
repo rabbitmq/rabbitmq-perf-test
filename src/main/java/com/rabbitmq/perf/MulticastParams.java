@@ -579,7 +579,7 @@ public class MulticastParams {
     if (producerTxSize > 0) channel.txSelect();
     if (confirm >= 0) channel.confirmSelect();
     TopologyRecording topologyRecording = new TopologyRecording(this.isPolling(), this.cluster);
-    if (!predeclared || !exchangeExists(connection, exchangeName)) {
+    if (!predeclared) {
       Utils.exchangeDeclare(channel, exchangeName, exchangeType);
       topologyRecording.recordExchange(exchangeName, exchangeType);
     }
@@ -741,12 +741,6 @@ public class MulticastParams {
         }
       }
     }
-  }
-
-  private static boolean exchangeExists(Connection connection, final String exchangeName)
-      throws IOException {
-    return Utils.isPredeclaredExchange(exchangeName)
-        || exists(connection, ch -> ch.exchangeDeclarePassive(exchangeName));
   }
 
   private static boolean queueExists(Connection connection, final String queueName)
@@ -950,7 +944,7 @@ public class MulticastParams {
       }
 
       State firstState = states.get(0);
-      if (!params.predeclared || !exchangeExists(firstState.c, params.exchangeName)) {
+      if (!params.predeclared) {
         Utils.exchangeDeclare(firstState.ch, params.exchangeName, params.exchangeType);
         firstState.topologyRecording.recordExchange(params.exchangeName, params.exchangeType);
       }
