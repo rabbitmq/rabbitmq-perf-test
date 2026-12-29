@@ -288,9 +288,14 @@ abstract class Utils {
     return Boolean.parseBoolean(cmd.getOptionValue(opt, def));
   }
 
+  static boolean isPredeclaredExchange(String exchange) {
+    return exchange.isEmpty() || exchange.startsWith("amq.");
+  }
+
   static void exchangeDeclare(Channel channel, String exchange, String type) throws IOException {
-    if ("".equals(exchange) || exchange.startsWith("amq.")) {
+    if (isPredeclaredExchange(exchange)) {
       LOGGER.info("Skipping creation of exchange {}", exchange);
+      return;
     }
     channel.exchangeDeclare(exchange, type, true);
   }

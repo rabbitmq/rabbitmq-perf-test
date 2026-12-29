@@ -745,13 +745,8 @@ public class MulticastParams {
 
   private static boolean exchangeExists(Connection connection, final String exchangeName)
       throws IOException {
-    if ("".equals(exchangeName) || exchangeName.startsWith("amq.")) {
-      // NB: default exchange always exists
-      // amq.* exchanges may not exist, but they cannot be created anyway
-      return true;
-    } else {
-      return exists(connection, ch -> ch.exchangeDeclarePassive(exchangeName));
-    }
+    return Utils.isPredeclaredExchange(exchangeName)
+        || exists(connection, ch -> ch.exchangeDeclarePassive(exchangeName));
   }
 
   private static boolean queueExists(Connection connection, final String queueName)
